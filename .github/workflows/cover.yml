@@ -1,0 +1,44 @@
+name: Update cover
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [generate.py, requirements.txt, 'assets/**', .github/workflows/cover.yml]
+concurrency:
+  group: cover
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt && python -m playwright install --with-deps chromium
+      - run: python generate.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit only if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cover.png
+          if ! git diff --cached --quiet; then
+            git commit -qm "chore: update cover"
+          elif [ $(( $(date +%s) - $(git log -1 --format=%ct) )) -gt $(( 45 * 86400 )) ]; then
+            # GitHub pauses schedules in public repos after 60 days without activity
+            git commit -q --allow-empty -m "chore: keep schedule active"
+          else
+            echo "Cover unchanged" >> "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          for i in 1 2 3; do
+            git push && { echo "Pushed $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+            git pull --rebase -X theirs
+          done
+          exit 1
