@@ -1,6 +1,6 @@
 # Resolui social cover
 
-The link-preview card of [resolui.of.to](https://www.resolui.of.to/), regenerated hourly by GitHub Actions.
+The link-preview card of [resolui.of.to](https://www.resolui.of.to/), regenerated hourly by GitHub Actions..
 
 Image: `https://raw.githubusercontent.com/Aymendjmax/resolui-social-cover/main/cover.png`
 
