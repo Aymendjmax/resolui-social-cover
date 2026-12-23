@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Render cover.png (1280x640), the Resolui link-preview card. Fails without touching the old file."""
-import base64,io,json,os,re,pathlib,sys,urllib.request
+import base64,io,json,os,re,pathlib,sys,time,urllib.request
 from PIL import Image
 from playwright.sync_api import sync_playwright
 HERE=pathlib.Path(__file__).resolve().parent
@@ -86,13 +86,31 @@ def validate(png):
     if len(png)<50_000 or len(im.convert('RGB').getcolors(1280*640) or range(10**6))<1000: raise ValueError('image looks blank')
 
 def stars():
-    h={'User-Agent':'resolui-social-cover'}
+    """Read a fresh star count instead of a possibly cached REST response."""
+    h={
+        'User-Agent':'resolui-social-cover',
+        'Accept':'application/vnd.github+json',
+        'Cache-Control':'no-cache',
+        'Pragma':'no-cache',
+        'X-GitHub-Api-Version':'2022-11-28',
+    }
     if os.environ.get('GITHUB_TOKEN'): h['Authorization']='Bearer '+os.environ['GITHUB_TOKEN']
-    req=urllib.request.Request('https://api.github.com/repos/'+REPO,headers=h)
-    n=json.load(urllib.request.urlopen(req,timeout=30))['stargazers_count']
-    if not isinstance(n,int) or n<0: raise ValueError('bad star count')
-    return n
+    url='https://api.github.com/repos/'+REPO
+    last=None
+    for attempt in range(3):
+        # The unique query string bypasses intermediary caches that can serve an old count.
+        req=urllib.request.Request(f'{url}?cover_refresh={time.time_ns()}',headers=h)
+        try:
+            with urllib.request.urlopen(req,timeout=30) as response:
+                n=json.load(response)['stargazers_count']
+            if isinstance(n,int) and n>=0: return n
+            last=ValueError('bad star count')
+        except Exception as exc:
+            last=exc
+        time.sleep(2 ** attempt)
+    raise RuntimeError(f'could not read a fresh star count: {last}')
 
 if __name__=='__main__':
     n=int(os.environ['STARS']) if os.environ.get('STARS') else stars()
     render(HERE/'cover.png',n); print('stars:',n)
+    tmp=pathlib.Path(str(HERE/'.stars')+'.tmp'); tmp.write_text(f'{n}\n'); os.replace(tmp,HERE/'.stars')
